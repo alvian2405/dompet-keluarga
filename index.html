@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dompet Keluarga IDR — Monitoring &amp; Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    html, body { max-width: 100%; overflow-x: hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter { animation: fadeSlide 0.2s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 pb-20 sm:pb-8">
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 backdrop-blur bg-white/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
+          IDR
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Dompet Keluarga</h1>
+            <span id="roleBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+              Dashboard Input
+            </span>
+            <span id="syncBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              Mode Lokal
+            </span>
+          </div>
+          <p id="cutoffLabel" class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+            Periode Cut-off 25–25
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <input
+          type="month"
+          id="activeMonthInput"
+          aria-label="Pilih bulan cut-off"
+          class="px-2.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+        />
+
+        <div class="hidden sm:flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <button type="button" id="tabInputBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition">
+            Input
+          </button>
+          <button type="button" id="tabAdminBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700 transition">
+            Admin
+          </button>
+        </div>
+
+        <button
+          type="button"
+          id="lockAdminBtn"
+          class="hidden px-3 py-2 text-xs font-semibold rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300"
+        >
+          Kunci Admin
+        </button>
+
+        <button
+          type="button"
+          id="themeToggleBtn"
+          aria-label="Ganti tema"
+          class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+        >
+          <svg id="sunIcon" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="moonIcon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-5">
+    <!-- ==================== DASHBOARD INPUT ==================== -->
+    <section id="inputDashboard" class="space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Tersedia</div>
+          <div id="inputSaldoText" class="mt-1 text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">Rp 0</div>
+          <div class="mt-1 text-[11px] text-slate-400">Saldo awal dikurangi pengeluaran</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pengeluaran Hari Ini</div>
+          <div id="inputTodayExpenseText" class="mt-1 text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">Rp 0</div>
+          <div id="inputTodayDateLabel" class="mt-1 text-[11px] text-slate-400">-</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pengeluaran MTD (25–25)</div>
+          <div id="inputMtdExpenseText" class="mt-1 text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">Rp 0</div>
+          <div id="inputMtdRangeLabel" class="mt-1 text-[11px] text-slate-400">-</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold">Catat Pengeluaran</h2>
+            <span class="text-xs text-slate-400">Langsung tersimpan</span>
+          </div>
+
+          <form id="quickExpenseForm" class="space-y-3.5">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <button type="button" data-tx-type="expense_routine" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-rose-500 bg-rose-600 text-white transition">
+                - Rutin
+              </button>
+              <button type="button" data-tx-type="expense_shopping" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+                - Belanja
+              </button>
+              <button type="button" data-tx-type="saving_emergency" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+                + Dana Darurat
+              </button>
+              <button type="button" data-tx-type="withdraw_emergency" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+                - Dana Darurat
+              </button>
+              <button type="button" data-tx-type="saving_goal" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+                + Tabungan
+              </button>
+              <button type="button" data-tx-type="withdraw_goal" class="tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+                - Tabungan
+              </button>
+            </div>
+            <input type="hidden" id="quickType" value="expense_routine" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="quickDate" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tanggal</label>
+                <input type="date" id="quickDate" required class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              </div>
+              <div>
+                <label for="quickOperator" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Pencatat</label>
+                <select id="quickOperator" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                  <option value="Istri">Istri</option>
+                  <option value="Suami">Suami</option>
+                  <option value="Anak 1">Anak 1</option>
+                  <option value="Anak 2">Anak 2</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="quickCategory" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kategori</label>
+              <select id="quickCategory" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <option value="Bahan Makanan">Bahan Makanan</option>
+                <option value="Listrik & Air">Listrik &amp; Air</option>
+                <option value="Transportasi">Transportasi</option>
+                <option value="Kesehatan">Kesehatan</option>
+                <option value="Anak & Sekolah">Anak &amp; Sekolah</option>
+                <option value="Rumah Tangga">Rumah Tangga</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="quickAmount" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nominal (IDR)</label>
+              <input type="text" inputmode="numeric" id="quickAmount" placeholder="Contoh: 75.000" required class="w-full px-3.5 py-3 text-lg font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            </div>
+
+            <div>
+              <label for="quickNote" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Catatan</label>
+              <input type="text" id="quickNote" placeholder="Contoh: Beras, sayur, galon" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+
+            <button type="submit" id="quickSubmitBtn" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-sm transition">
+              Simpan Pengeluaran
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base font-bold">Pengeluaran Hari Ini</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Sesuai tanggal terpilih</p>
+            </div>
+            <span id="sessionCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800">0 item</span>
+          </div>
+          <div id="todaySessionList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DASHBOARD ADMIN ==================== -->
+    <section id="adminDashboard" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Saldo Awal</div>
+          <div id="adminOpeningText" class="mt-1 text-xl font-bold tabular-nums text-indigo-600 dark:text-indigo-400">Rp 0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Pengeluaran MTD (25–25)</div>
+          <div id="adminMtdText" class="mt-1 text-xl font-bold tabular-nums text-rose-600 dark:text-rose-400">Rp 0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Saldo Kas Saat Ini</div>
+          <div id="adminBalanceText" class="mt-1 text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">Rp 0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Saldo Dana Darurat</div>
+          <div id="adminEmergencyText" class="mt-1 text-xl font-bold tabular-nums text-amber-600 dark:text-amber-400">Rp 0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Saldo Tabungan</div>
+          <div id="adminSavingsText" class="mt-1 text-xl font-bold tabular-nums text-sky-600 dark:text-sky-400">Rp 0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <div class="text-xs text-slate-500">Total Anggaran MTD</div>
+          <div id="adminBudgetTotalText" class="mt-1 text-xl font-bold tabular-nums">Rp 0</div>
+        </div>
+      </div>
+
+      <!-- Saldo Awal & Google Sheets Sync -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label for="openingBalanceInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Saldo Awal Kas</label>
+              <input type="text" inputmode="numeric" id="openingBalanceInput" class="w-full px-3 py-2.5 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="emergencyOpeningInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Awal Dana Darurat</label>
+              <input type="text" inputmode="numeric" id="emergencyOpeningInput" class="w-full px-3 py-2.5 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="savingsOpeningInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Awal Tabungan</label>
+              <div class="flex flex-col sm:flex-row gap-1.5">
+                <input type="text" inputmode="numeric" id="savingsOpeningInput" class="w-full px-3 py-2.5 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                <button type="button" id="saveOpeningBtn" class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Simpan</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label for="sheetsUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Google Sheets Web App URL</label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="url" id="sheetsUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              <div class="grid grid-cols-2 sm:flex gap-2 shrink-0">
+                <button type="button" id="saveSheetsUrlBtn" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Simpan URL</button>
+                <button type="button" id="pullSheetsBtn" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold">Tarik Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <label for="adminCodeSetting" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Kode Admin:</label>
+            <input type="text" id="adminCodeSetting" class="w-28 px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            <button type="button" id="saveCodeBtn" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold">Simpan Kode</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="exportJsonBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Export JSON</button>
+            <button type="button" id="exportCsvBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Export CSV</button>
+            <button type="button" id="resetSampleBtn" class="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 text-xs font-semibold">Reset Contoh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+          <h3 class="text-sm font-bold mb-3">Distribusi Pengeluaran (25–25)</h3>
+          <div class="h-64"><canvas id="categoryChartCanvas"></canvas></div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+          <h3 class="text-sm font-bold mb-3">Tren Harian (25–25)</h3>
+          <div class="h-64"><canvas id="trendChartCanvas"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold">Riwayat Transaksi (Periode 25–25)</h3>
+          <input type="text" id="adminSearchInput" placeholder="Cari kategori / catatan..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                <th class="py-2 pr-2">Tanggal</th>
+                <th class="py-2 pr-2">Kategori</th>
+                <th class="py-2 pr-2">Catatan</th>
+                <th class="py-2 pr-2">Pencatat</th>
+                <th class="py-2 pr-2 text-right">Nominal</th>
+                <th class="py-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminTxTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 p-1.5 gap-1.5">
+    <button type="button" id="mobileTabInputBtn" class="py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Dashboard Input</button>
+    <button type="button" id="mobileTabAdminBtn" class="py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">Dashboard Admin</button>
+  </nav>
+
+  <!-- Admin Code-Only Modal (Always locked on open, Enter unlocks) -->
+  <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl space-y-4">
+      <div>
+        <h3 class="text-base font-bold">Kode Admin</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Masukkan kode lalu tekan Enter</p>
+      </div>
+      <form id="adminLoginForm" class="space-y-3">
+        <input
+          type="password"
+          inputmode="numeric"
+          id="loginCodeInput"
+          autocomplete="off"
+          placeholder="Masukkan kode"
+          required
+          class="w-full px-3.5 py-3 text-center text-lg font-bold tracking-widest rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">Buka</button>
+          <button type="button" id="cancelAdminLoginBtn" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold">Batal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold">Konfirmasi</h3>
+      <p id="confirmMessage" class="text-xs text-slate-500 dark:text-slate-400"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="confirmCancelBtn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+        <button type="button" id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      TX: 'dk_tx_v1',
+      BUDGETS: 'dk_budgets_v1',
+      OPENING: 'dk_opening_v1',
+      EMERGENCY_OPENING: 'dk_emergency_opening_v1',
+      SAVINGS_OPENING: 'dk_savings_opening_v1',
+      ADMIN_CODE: 'dk_admin_code_v1',
+      SESSION: 'dk_session_v1',
+      THEME: 'dk_theme_v1',
+      SHEETS_URL: 'dk_sheets_url_v1',
+    };
+
+    const CATEGORIES = ['Bahan Makanan', 'Listrik & Air', 'Transportasi', 'Kesehatan', 'Anak & Sekolah', 'Rumah Tangga', 'Lainnya'];
+    const OPERATORS = ['Istri', 'Suami', 'Anak 1', 'Anak 2'];
+    const DEFAULT_BUDGETS = {
+      'Bahan Makanan': 1800000, 'Listrik & Air': 600000, 'Transportasi': 500000,
+      'Kesehatan': 300000, 'Anak & Sekolah': 700000, 'Rumah Tangga': 400000, 'Lainnya': 300000,
+    };
+
+    let activeMonth = getCurrentMonthString();
+    let activeRole = 'input';
+    let adminUnlocked = false;
+    let openingBalance = 5000000;
+    let emergencyOpening = 0;
+    let savingsOpening = 0;
+    let adminCode = '7009';
+    let sheetsUrl = '';
+    let transactions = [];
+    let budgets = { ...DEFAULT_BUDGETS };
+    let sessionState = { operator: 'Istri' };
+    let categoryChart = null;
+    let trendChart = null;
+
+    function getTodayString() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    }
+    function getCurrentMonthString() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function getCutoffRange(monthStr) {
+      const [y, m] = (monthStr || getCurrentMonthString()).split('-').map(Number);
+      const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return { start: fmt(new Date(y, m - 2, 25)), end: fmt(new Date(y, m - 1, 25)) };
+    }
+    function formatIDR(num) {
+      return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(num) || 0);
+    }
+    function parseIDR(val) {
+      return Number(String(val || '').replace(/[^\d]/g, '') || 0);
+    }
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      const cls = type === 'success' ? 'bg-emerald-600 text-white' : type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white';
+      const el = document.createElement('div');
+      el.className = `toast-enter px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg ${cls}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+    function askConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        modal.classList.remove('hidden');
+        const okBtn = document.getElementById('confirmOkBtn');
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+        const done = (v) => { modal.classList.add('hidden'); okBtn.onclick = null; cancelBtn.onclick = null; resolve(v); };
+        okBtn.onclick = () => done(true);
+        cancelBtn.onclick = () => done(false);
+      });
+    }
+    function loadStorage(k, f) {
+      try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : f; } catch { return f; }
+    }
+    function saveStorage(k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    }
+
+    function saveAllLocal() {
+      saveStorage(STORAGE_KEYS.TX, transactions);
+      saveStorage(STORAGE_KEYS.BUDGETS, budgets);
+      saveStorage(STORAGE_KEYS.OPENING, openingBalance);
+      saveStorage(STORAGE_KEYS.EMERGENCY_OPENING, emergencyOpening);
+      saveStorage(STORAGE_KEYS.SAVINGS_OPENING, savingsOpening);
+      saveStorage(STORAGE_KEYS.ADMIN_CODE, adminCode);
+      saveStorage(STORAGE_KEYS.SESSION, sessionState);
+      saveStorage(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+    }
+
+    function updateSyncBadge() {
+      const b = document.getElementById('syncBadge');
+      if (sheetsUrl) {
+        b.textContent = 'Sheets Terhubung';
+        b.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+      } else {
+        b.textContent = 'Mode Lokal';
+        b.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+      }
+    }
+
+    function applyRoleUI() {
+      const isAdmin = activeRole === 'admin' && adminUnlocked;
+      document.getElementById('inputDashboard').classList.toggle('hidden', isAdmin);
+      document.getElementById('adminDashboard').classList.toggle('hidden', !isAdmin);
+      document.getElementById('lockAdminBtn').classList.toggle('hidden', !adminUnlocked);
+
+      const badge = document.getElementById('roleBadge');
+      badge.textContent = isAdmin ? 'Dashboard Admin' : 'Dashboard Input';
+      badge.className = isAdmin
+        ? 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300'
+        : 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+    }
+
+    function requestAdminAccess() {
+      adminUnlocked = false;
+      activeRole = 'input';
+      applyRoleUI();
+      const modal = document.getElementById('adminLoginModal');
+      const input = document.getElementById('loginCodeInput');
+      input.value = '';
+      modal.classList.remove('hidden');
+      setTimeout(() => input.focus(), 40);
+    }
+
+    function getMtdTransactions() {
+      const { start, end } = getCutoffRange(activeMonth);
+      return transactions.filter((t) => {
+        const d = String(t.date || '').slice(0, 10);
+        return d >= start && d <= end;
+      });
+    }
+
+    function isExpenseType(type) {
+      return type === 'expense_routine' || type === 'expense_shopping' || !type;
+    }
+
+    function getTxMeta(type) {
+      switch (type) {
+        case 'saving_emergency':
+          return { label: 'Dana Darurat', category: 'Dana Darurat', prefix: '+', color: 'text-emerald-600 dark:text-emerald-400' };
+        case 'withdraw_emergency':
+          return { label: 'Tarik Dana Darurat', category: 'Dana Darurat', prefix: '-', color: 'text-amber-600 dark:text-amber-400' };
+        case 'saving_goal':
+          return { label: 'Tabungan', category: 'Tabungan', prefix: '+', color: 'text-emerald-600 dark:text-emerald-400' };
+        case 'withdraw_goal':
+          return { label: 'Tarik Tabungan', category: 'Tabungan', prefix: '-', color: 'text-sky-600 dark:text-sky-400' };
+        case 'expense_shopping':
+          return { label: null, category: null, prefix: '-', color: 'text-rose-600 dark:text-rose-400' };
+        default:
+          return { label: null, category: null, prefix: '-', color: 'text-rose-600 dark:text-rose-400' };
+      }
+    }
+
+    function renderAll() {
+      const selectedDate = document.getElementById('quickDate').value || getTodayString();
+      const { start, end } = getCutoffRange(activeMonth);
+      document.getElementById('cutoffLabel').textContent = `Periode Cut-off 25–25: ${start} s/d ${end}`;
+
+      const sumByType = (tName) => transactions.filter((t) => t.type === tName).reduce((s, t) => s + Number(t.amount || 0), 0);
+      const totalExp = transactions.filter((t) => isExpenseType(t.type)).reduce((s, t) => s + Number(t.amount || 0), 0);
+      const emergencyAdded = sumByType('saving_emergency');
+      const emergencyWithdrawn = sumByType('withdraw_emergency');
+      const savingsAdded = sumByType('saving_goal');
+      const savingsWithdrawn = sumByType('withdraw_goal');
+
+      // Kas berkurang saat pengeluaran/setoran tabungan-darurat, dan bertambah saat penarikan dana darurat/tabungan
+      const saldoKas = openingBalance - totalExp - emergencyAdded - savingsAdded + emergencyWithdrawn + savingsWithdrawn;
+      const saldoDarurat = emergencyOpening + emergencyAdded - emergencyWithdrawn;
+      const saldoTabungan = savingsOpening + savingsAdded - savingsWithdrawn;
+
+      const todayExp = transactions.filter((t) => t.date === selectedDate && isExpenseType(t.type)).reduce((s, t) => s + Number(t.amount || 0), 0);
+      const mtdTx = getMtdTransactions();
+      const mtdExp = mtdTx.filter((t) => isExpenseType(t.type)).reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      document.getElementById('inputSaldoText').textContent = formatIDR(saldoKas);
+      document.getElementById('inputTodayExpenseText').textContent = formatIDR(todayExp);
+      document.getElementById('inputTodayDateLabel').textContent = `Tanggal ${selectedDate}`;
+      document.getElementById('inputMtdExpenseText').textContent = formatIDR(mtdExp);
+      document.getElementById('inputMtdRangeLabel').textContent = `${start} – ${end}`;
+
+      const listEl = document.getElementById('todaySessionList');
+      const items = transactions.filter((t) => t.date === selectedDate);
+      document.getElementById('sessionCountBadge').textContent = `${items.length} item`;
+      listEl.innerHTML = items.length ? items.map((t) => {
+        const meta = getTxMeta(t.type);
+        const labelType = meta.label || t.category;
+        return `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+          <div class="min-w-0">
+            <div class="text-xs font-bold truncate">${escapeHtml(labelType)}</div>
+            <p class="text-xs text-slate-500 truncate">${escapeHtml(t.note || '-')} • ${escapeHtml(t.operator || 'Keluarga')}</p>
+          </div>
+          <span class="text-sm font-bold tabular-nums ${meta.color} shrink-0">${meta.prefix}${formatIDR(t.amount)}</span>
+        </div>
+      `;
+      }).join('') : `<div class="text-center py-8 text-xs text-slate-400">Belum ada catatan pada ${selectedDate}.</div>`;
+
+      document.getElementById('adminOpeningText').textContent = formatIDR(openingBalance);
+      document.getElementById('adminMtdText').textContent = formatIDR(mtdExp);
+      document.getElementById('adminBalanceText').textContent = formatIDR(saldoKas);
+      document.getElementById('adminEmergencyText').textContent = formatIDR(saldoDarurat);
+      document.getElementById('adminSavingsText').textContent = formatIDR(saldoTabungan);
+      document.getElementById('adminBudgetTotalText').textContent = formatIDR(Object.values(budgets).reduce((s, v) => s + Number(v || 0), 0));
+
+      renderAdminTable(mtdTx);
+      renderCharts(mtdTx);
+    }
+
+    function renderAdminTable(mtdTx) {
+      const q = (document.getElementById('adminSearchInput').value || '').toLowerCase().trim();
+      const filtered = mtdTx.filter((t) => !q || String(t.category).toLowerCase().includes(q) || String(t.note || '').toLowerCase().includes(q));
+      const tbody = document.getElementById('adminTxTableBody');
+      tbody.innerHTML = filtered.length ? filtered.map((t) => {
+        const meta = getTxMeta(t.type);
+        return `
+        <tr>
+          <td class="py-2 pr-2 whitespace-nowrap">${t.date}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(t.category)}</td>
+          <td class="py-2 pr-2">${escapeHtml(t.note || '-')}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(t.operator || '-')}</td>
+          <td class="py-2 pr-2 text-right font-semibold tabular-nums ${meta.color}">${meta.prefix}${formatIDR(t.amount)}</td>
+          <td class="py-2 text-right"><button type="button" data-del-id="${t.id}" class="del-tx-btn px-2 py-1 rounded bg-rose-50 dark:bg-rose-950 text-rose-600">Hapus</button></td>
+        </tr>
+      `;
+      }).join('') : `<tr><td colspan="6" class="py-6 text-center text-slate-400">Tidak ada transaksi.</td></tr>`;
+    }
+
+    function renderCharts(mtdTx = getMtdTransactions()) {
+      const expOnly = mtdTx.filter((t) => isExpenseType(t.type));
+      const catCanvas = document.getElementById('categoryChartCanvas');
+      const trendCanvas = document.getElementById('trendChartCanvas');
+      if (!catCanvas || !trendCanvas || typeof Chart === 'undefined') return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const color = isDark ? '#cbd5e1' : '#475569';
+
+      if (categoryChart) categoryChart.destroy();
+      categoryChart = new Chart(catCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: CATEGORIES,
+          datasets: [{ data: CATEGORIES.map((c) => expOnly.filter((t) => t.category === c).reduce((s, t) => s + Number(t.amount || 0), 0)), backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#64748b'] }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color, boxWidth: 10, font: { size: 11 } } } } },
+      });
+
+      const byDate = {};
+      expOnly.forEach((t) => { byDate[t.date] = (byDate[t.date] || 0) + Number(t.amount || 0); });
+      const labels = Object.keys(byDate).sort();
+      if (trendChart) trendChart.destroy();
+      trendChart = new Chart(trendCanvas, {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'IDR', data: labels.map((d) => byDate[d]), backgroundColor: '#f43f5e', borderRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color, font: { size: 10 } } }, y: { ticks: { color, font: { size: 10 } } } } },
+      });
+    }
+
+    async function pushToSheets(tx) {
+      if (!sheetsUrl) return;
+      try {
+        await fetch(sheetsUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'append', ...tx }),
+        });
+      } catch {}
+    }
+
+    async function pullFromSheets() {
+      if (!sheetsUrl) {
+        showToast('Masukkan Web App URL terlebih dahulu.', 'error');
+        return;
+      }
+      try {
+        const res = await fetch(sheetsUrl);
+        const json = await res.json();
+        if (!json.ok || !Array.isArray(json.data)) throw new Error('Respon tidak valid');
+        transactions = json.data.map((row, idx) => ({
+          id: row.id || `gs-${idx}`,
+          rowNumber: row.rowNumber,
+          date: String(row.date || getTodayString()).slice(0, 10),
+          type: row.type || 'expense_routine',
+          category: row.category || 'Lainnya',
+          amount: Number(row.amount || 0),
+          operator: row.operator || 'Keluarga',
+          note: row.note || '',
+        }));
+        saveAllLocal();
+        renderAll();
+        showToast(`Berhasil menarik ${transactions.length} transaksi dari Sheets.`, 'success');
+      } catch {
+        showToast('Gagal menarik data. Cek akses Web App (Anyone).', 'error');
+      }
+    }
+
+    function init() {
+      const savedTheme = loadStorage(STORAGE_KEYS.THEME, 'light');
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+
+      openingBalance = Number(loadStorage(STORAGE_KEYS.OPENING, 5000000));
+      emergencyOpening = Number(loadStorage(STORAGE_KEYS.EMERGENCY_OPENING, 0));
+      savingsOpening = Number(loadStorage(STORAGE_KEYS.SAVINGS_OPENING, 0));
+      adminCode = String(loadStorage(STORAGE_KEYS.ADMIN_CODE, '7009'));
+      sheetsUrl = String(loadStorage(STORAGE_KEYS.SHEETS_URL, ''));
+      transactions = loadStorage(STORAGE_KEYS.TX, []);
+      budgets = { ...DEFAULT_BUDGETS, ...loadStorage(STORAGE_KEYS.BUDGETS, {}) };
+      sessionState = { ...sessionState, ...loadStorage(STORAGE_KEYS.SESSION, {}) };
+
+      const today = getTodayString();
+      document.getElementById('activeMonthInput').value = activeMonth;
+      document.getElementById('quickDate').value = today;
+      const operatorSelect = document.getElementById('quickOperator');
+      operatorSelect.value = OPERATORS.includes(sessionState.operator) ? sessionState.operator : 'Istri';
+      document.getElementById('openingBalanceInput').value = new Intl.NumberFormat('id-ID').format(openingBalance);
+      document.getElementById('emergencyOpeningInput').value = new Intl.NumberFormat('id-ID').format(emergencyOpening);
+      document.getElementById('savingsOpeningInput').value = new Intl.NumberFormat('id-ID').format(savingsOpening);
+      document.getElementById('adminCodeSetting').value = adminCode;
+      document.getElementById('sheetsUrlInput').value = sheetsUrl;
+
+      document.getElementById('themeToggleBtn').onclick = () => {
+        const dark = document.documentElement.classList.toggle('dark');
+        saveStorage(STORAGE_KEYS.THEME, dark ? 'dark' : 'light');
+        renderCharts();
+      };
+
+      document.getElementById('activeMonthInput').onchange = (e) => { activeMonth = e.target.value || getCurrentMonthString(); renderAll(); };
+      document.getElementById('quickDate').onchange = renderAll;
+
+      document.getElementById('tabInputBtn').onclick = () => { adminUnlocked = false; activeRole = 'input'; applyRoleUI(); renderAll(); };
+      document.getElementById('mobileTabInputBtn').onclick = () => { adminUnlocked = false; activeRole = 'input'; applyRoleUI(); renderAll(); };
+      document.getElementById('tabAdminBtn').onclick = requestAdminAccess;
+      document.getElementById('mobileTabAdminBtn').onclick = requestAdminAccess;
+      document.getElementById('lockAdminBtn').onclick = () => { adminUnlocked = false; activeRole = 'input'; applyRoleUI(); renderAll(); showToast('Admin dikunci.', 'info'); };
+
+      document.getElementById('cancelAdminLoginBtn').onclick = () => {
+        document.getElementById('adminLoginModal').classList.add('hidden');
+        adminUnlocked = false;
+        activeRole = 'input';
+        applyRoleUI();
+      };
+
+      document.getElementById('adminLoginForm').onsubmit = (e) => {
+        e.preventDefault();
+        const code = document.getElementById('loginCodeInput').value.trim();
+        if (code !== adminCode) {
+          showToast('Kode Admin salah.', 'error');
+          document.getElementById('loginCodeInput').select();
+          return;
+        }
+        adminUnlocked = true;
+        activeRole = 'admin';
+        document.getElementById('adminLoginModal').classList.add('hidden');
+        applyRoleUI();
+        renderAll();
+        showToast('Dashboard Admin terbuka.', 'success');
+      };
+
+      document.querySelectorAll('.tx-type-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const type = btn.getAttribute('data-tx-type');
+          document.getElementById('quickType').value = type;
+          const submitBtn = document.getElementById('quickSubmitBtn');
+          if (type === 'saving_emergency') {
+            submitBtn.textContent = 'Simpan ke Dana Darurat';
+            submitBtn.className = 'w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition';
+          } else if (type === 'withdraw_emergency') {
+            submitBtn.textContent = 'Tarik dari Dana Darurat';
+            submitBtn.className = 'w-full py-3 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-sm shadow-sm transition';
+          } else if (type === 'saving_goal') {
+            submitBtn.textContent = 'Simpan ke Tabungan';
+            submitBtn.className = 'w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition';
+          } else if (type === 'withdraw_goal') {
+            submitBtn.textContent = 'Tarik dari Tabungan';
+            submitBtn.className = 'w-full py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm shadow-sm transition';
+          } else {
+            submitBtn.textContent = 'Simpan Pengeluaran';
+            submitBtn.className = 'w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-sm transition';
+          }
+          document.querySelectorAll('.tx-type-btn').forEach((b) => {
+            const bt = b.getAttribute('data-tx-type');
+            const active = bt === type;
+            if (!active) {
+              b.className = 'tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition';
+            } else if (bt === 'saving_emergency' || bt === 'withdraw_emergency') {
+              b.className = 'tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-amber-500 bg-amber-600 text-white transition';
+            } else if (bt === 'saving_goal' || bt === 'withdraw_goal') {
+              b.className = 'tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-sky-500 bg-sky-600 text-white transition';
+            } else {
+              b.className = 'tx-type-btn py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-rose-500 bg-rose-600 text-white transition';
+            }
+          });
+        };
+      });
+
+      const amtInput = document.getElementById('quickAmount');
+      amtInput.oninput = () => {
+        const n = parseIDR(amtInput.value);
+        amtInput.value = n ? new Intl.NumberFormat('id-ID').format(n) : '';
+      };
+
+      document.getElementById('quickExpenseForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const amount = parseIDR(amtInput.value);
+        if (!amount) return showToast('Nominal harus lebih dari 0.', 'error');
+        const operator = (document.getElementById('quickOperator').value || 'Istri').trim();
+        const txType = document.getElementById('quickType').value;
+        const meta = getTxMeta(txType);
+        sessionState.operator = operator;
+        const tx = {
+          id: crypto.randomUUID(),
+          date: document.getElementById('quickDate').value || getTodayString(),
+          type: txType,
+          category: meta.category || document.getElementById('quickCategory').value,
+          amount,
+          operator,
+          note: document.getElementById('quickNote').value.trim(),
+        };
+        transactions.unshift(tx);
+        saveAllLocal();
+        amtInput.value = '';
+        document.getElementById('quickNote').value = '';
+        renderAll();
+        showToast('Catatan tersimpan.', 'success');
+        await pushToSheets(tx);
+      };
+
+      document.addEventListener('click', async (e) => {
+        const del = e.target.closest('.del-tx-btn');
+        if (!del) return;
+        const ok = await askConfirm('Hapus Transaksi', 'Hapus catatan ini?');
+        if (!ok) return;
+        const id = del.getAttribute('data-del-id');
+        transactions = transactions.filter((t) => t.id !== id);
+        saveAllLocal();
+        renderAll();
+      });
+
+      document.getElementById('saveOpeningBtn').onclick = () => {
+        openingBalance = parseIDR(document.getElementById('openingBalanceInput').value);
+        emergencyOpening = parseIDR(document.getElementById('emergencyOpeningInput').value);
+        savingsOpening = parseIDR(document.getElementById('savingsOpeningInput').value);
+        saveAllLocal();
+        renderAll();
+        showToast('Saldo awal kas, dana darurat, dan tabungan disimpan.', 'success');
+      };
+
+      document.getElementById('saveCodeBtn').onclick = () => {
+        const next = document.getElementById('adminCodeSetting').value.trim();
+        if (!next) return showToast('Kode tidak boleh kosong.', 'error');
+        adminCode = next;
+        saveAllLocal();
+        showToast('Kode Admin diperbarui.', 'success');
+      };
+
+      document.getElementById('saveSheetsUrlBtn').onclick = () => {
+        sheetsUrl = document.getElementById('sheetsUrlInput').value.trim();
+        saveAllLocal();
+        updateSyncBadge();
+        showToast('URL Google Sheets disimpan.', 'success');
+      };
+
+      document.getElementById('pullSheetsBtn').onclick = pullFromSheets;
+      document.getElementById('adminSearchInput').oninput = () => renderAdminTable(getMtdTransactions());
+
+      document.getElementById('exportJsonBtn').onclick = () => {
+        const blob = new Blob([JSON.stringify({ openingBalance, transactions, budgets }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `dompet-keluarga-${activeMonth}.json`;
+        a.click();
+      };
+
+      document.getElementById('exportCsvBtn').onclick = () => {
+        const rows = [['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Pencatat', 'Catatan']];
+        transactions.forEach((t) => rows.push([t.date, t.type, t.category, t.amount, t.operator || '', t.note || '']));
+        const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `pengeluaran-${activeMonth}.csv`;
+        a.click();
+      };
+
+      document.getElementById('resetSampleBtn').onclick = async () => {
+        const ok = await askConfirm('Reset Contoh', 'Ganti data dengan contoh?');
+        if (!ok) return;
+        const sampleDate = document.getElementById('quickDate').value || getTodayString();
+        transactions = [
+          { id: crypto.randomUUID(), date: sampleDate, type: 'expense_shopping', category: 'Bahan Makanan', amount: 125000, operator: 'Istri', note: 'Sayur ayam telur' },
+          { id: crypto.randomUUID(), date: sampleDate, type: 'expense_routine', category: 'Listrik & Air', amount: 350000, operator: 'Suami', note: 'Token dan PDAM' },
+        ];
+        saveAllLocal();
+        renderAll();
+      };
+
+      updateSyncBadge();
+      applyRoleUI();
+      renderAll();
+    }
+
+    init();
+  </script>
+</body>
+</html>
