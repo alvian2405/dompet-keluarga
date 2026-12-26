@@ -1273,8 +1273,41 @@
       };
 
       document.getElementById('exportJsonBtn').onclick = () => {
-        const blob = new Blob([JSON.stringify({ openingBalance, transactions, budgetsByMonth }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ openingBalance, emergencyOpening, savingsOpening, transactions, budgetsByMonth }, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = `dompet-keluarga-${activeMonth}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Export JSON berhasil.', 'success');
+      };
+
+      document.getElementById('exportCsvBtn').onclick = () => {
+        const header = ['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Pencatat', 'Catatan'];
+        const rows = transactions.map((t) => [
+          t.date || '',
+          t.type || '',
+          t.category || '',
+          Number(t.amount || 0),
+          t.operator || '',
+          `"${String(t.note || '').replace(/"/g, '""')}"`,
+        ]);
+        const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = `dompet-keluarga-${activeMonth}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Export CSV berhasil.', 'success');
+      };
+
       document.getElementById('clearAllDataBtn').onclick = async () => {
         const ok = await askConfirm('Kosongkan Semua Data', 'Hapus seluruh transaksi lokal dan reset saldo awal ke 0? (Juga akan mengirim perintah clear ke Sheets jika terhubung)');
         if (!ok) return;
