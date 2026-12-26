@@ -511,6 +511,7 @@
 
     const CATEGORIES = ['Bahan Makanan', 'Listrik & Air', 'Transportasi', 'Kesehatan', 'Anak & Sekolah', 'Rumah Tangga', 'Lainnya'];
     const OPERATORS = ['Istri', 'Suami', 'Anak 1', 'Anak 2'];
+    const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbwbHQXdonHskvWz_N0PtajsXcJKOQVs5bT2N4wvcfxTwM2RNq9ZjOCq2XL0KL1CiBI/exec';
     const DEFAULT_BUDGETS = {
       'Bahan Makanan': 0, 'Listrik & Air': 0, 'Transportasi': 0,
       'Kesehatan': 0, 'Anak & Sekolah': 0, 'Rumah Tangga': 0, 'Lainnya': 0,
@@ -904,7 +905,8 @@
       emergencyOpening = Number(loadStorage(STORAGE_KEYS.EMERGENCY_OPENING, 0));
       savingsOpening = Number(loadStorage(STORAGE_KEYS.SAVINGS_OPENING, 0));
       adminCode = String(loadStorage(STORAGE_KEYS.ADMIN_CODE, '7009'));
-      sheetsUrl = String(loadStorage(STORAGE_KEYS.SHEETS_URL, ''));
+      const savedSheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL);
+      sheetsUrl = savedSheetsUrl !== null ? String(loadStorage(STORAGE_KEYS.SHEETS_URL, '')) : DEFAULT_SHEETS_URL;
       autoSyncEnabled = Boolean(loadStorage(STORAGE_KEYS.AUTO_SYNC, true));
       transactions = loadStorage(STORAGE_KEYS.TX, []);
       const rawBudgets = loadStorage(STORAGE_KEYS.BUDGETS, {});
