@@ -168,7 +168,6 @@
                 Contoh gaji 12.600.000 → Dana Darurat 1.500.000 &amp; Tabungan 500.000, sisa masuk ke Saldo Tersedia.
               </p>
             </div>
-            <input type="hidden" id="quickType" value="expense_routine" />
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -334,7 +333,8 @@
           <div class="flex flex-wrap gap-2">
             <button type="button" id="exportJsonBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Export JSON</button>
             <button type="button" id="exportCsvBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Export CSV</button>
-            <button type="button" id="resetSampleBtn" class="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 text-xs font-semibold">Reset Contoh</button>
+            <button type="button" id="clearAllDataBtn" class="px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold">Kosongkan Data</button>
+            <button type="button" id="resetSampleBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold">Reset Contoh</button>
           </div>
         </div>
       </div>
@@ -521,14 +521,14 @@
     const CATEGORIES = ['Bahan Makanan', 'Listrik & Air', 'Transportasi', 'Kesehatan', 'Anak & Sekolah', 'Rumah Tangga', 'Lainnya'];
     const OPERATORS = ['Istri', 'Suami', 'Anak 1', 'Anak 2'];
     const DEFAULT_BUDGETS = {
-      'Bahan Makanan': 1800000, 'Listrik & Air': 600000, 'Transportasi': 500000,
-      'Kesehatan': 300000, 'Anak & Sekolah': 700000, 'Rumah Tangga': 400000, 'Lainnya': 300000,
+      'Bahan Makanan': 0, 'Listrik & Air': 0, 'Transportasi': 0,
+      'Kesehatan': 0, 'Anak & Sekolah': 0, 'Rumah Tangga': 0, 'Lainnya': 0,
     };
 
     let activeMonth = getCurrentMonthString();
     let activeRole = 'input';
     let adminUnlocked = false;
-    let openingBalance = 5000000;
+    let openingBalance = 0;
     let emergencyOpening = 0;
     let savingsOpening = 0;
     let adminCode = '7009';
@@ -915,7 +915,7 @@
       const savedTheme = loadStorage(STORAGE_KEYS.THEME, 'light');
       document.documentElement.classList.toggle('dark', savedTheme === 'dark');
 
-      openingBalance = Number(loadStorage(STORAGE_KEYS.OPENING, 5000000));
+      openingBalance = Number(loadStorage(STORAGE_KEYS.OPENING, 0));
       emergencyOpening = Number(loadStorage(STORAGE_KEYS.EMERGENCY_OPENING, 0));
       savingsOpening = Number(loadStorage(STORAGE_KEYS.SAVINGS_OPENING, 0));
       adminCode = String(loadStorage(STORAGE_KEYS.ADMIN_CODE, '7009'));
@@ -1031,6 +1031,43 @@
       amtInput.oninput = () => {
         const n = parseIDR(amtInput.value);
         amtInput.value = n ? new Intl.NumberFormat('id-ID').format(n) : '';
+      };
+
+      document.getElementById('quickExpenseForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const type = document.getElementById('quickType').value || 'expense_routine';
+        const dateVal = document.getElementById('quickDate').value || getTodayString();
+        const operator = document.getElementById('quickOperator').value || 'Istri';
+        const category = document.getElementById('quickCategory').value || 'Lainnya';
+        const amount = parseIDR(amtInput.value);
+        const note = document.getElementById('quickNote').value.trim();
+
+        if (!amount) {
+          return showToast('Nominal harus lebih dari 0.', 'error');
+        }
+
+        sessionState.operator = operator;
+        const tx = {
+          id: crypto.randomUUID(),
+          date: dateVal,
+          type,
+          category: type === 'withdraw_emergency' ? 'Dana Darurat' : type === 'withdraw_goal' ? 'Tabungan' : category,
+          amount,
+          operator,
+          note,
+        };
+
+        transactions.unshift(tx);
+        saveAllLocal();
+        amtInput.value = '';
+        document.getElementById('quickNote').value = '';
+        renderAll();
+        showToast('Catatan tersimpan.', 'success');
+
+        await pushToSheets({ action: 'append', ...tx });
+        if (autoSyncEnabled) {
+          setTimeout(() => pullFromSheets({ silent: true }), 1200);
+        }
       };
 
       ['salaryAmountInput', 'salaryEmergencyInput', 'salarySavingsInput'].forEach((id) => {
@@ -1238,20 +1275,22 @@
       document.getElementById('exportJsonBtn').onclick = () => {
         const blob = new Blob([JSON.stringify({ openingBalance, transactions, budgetsByMonth }, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `dompet-keluarga-${activeMonth}.json`;
-        a.click();
-      };
-
-      document.getElementById('exportCsvBtn').onclick = () => {
-        const rows = [['Tanggal', 'Jenis', 'Kategori', 'Nominal', 'Pencatat', 'Catatan']];
-        transactions.forEach((t) => rows.push([t.date, t.type, t.category, t.amount, t.operator || '', t.note || '']));
-        const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `pengeluaran-${activeMonth}.csv`;
-        a.click();
+      document.getElementById('clearAllDataBtn').onclick = async () => {
+        const ok = await askConfirm('Kosongkan Semua Data', 'Hapus seluruh transaksi lokal dan reset saldo awal ke 0? (Juga akan mengirim perintah clear ke Sheets jika terhubung)');
+        if (!ok) return;
+        transactions = [];
+        openingBalance = 0;
+        emergencyOpening = 0;
+        savingsOpening = 0;
+        document.getElementById('openingBalanceInput').value = '0';
+        document.getElementById('emergencyOpeningInput').value = '0';
+        document.getElementById('savingsOpeningInput').value = '0';
+        saveAllLocal();
+        renderAll();
+        showToast('Data lokal dikosongkan.', 'info');
+        if (sheetsUrl) {
+          await pushToSheets({ action: 'clear' });
+        }
       };
 
       document.getElementById('resetSampleBtn').onclick = async () => {
