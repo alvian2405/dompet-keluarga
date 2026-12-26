@@ -124,7 +124,7 @@
         <div class="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
           <div class="flex items-center justify-between mb-3">
             <h2 class="text-base font-bold">Catat Pengeluaran</h2>
-            <span class="text-xs text-slate-400">Langsung tersimpan</span>
+            <span class="text-xs text-slate-400">Auto-sync Sheets</span>
           </div>
 
           <form id="quickExpenseForm" class="space-y-3.5">
@@ -259,7 +259,7 @@
           </div>
 
           <div>
-            <label for="sheetsUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Google Sheets Web App URL</label>
+            <label for="sheetsUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Google Sheets Web App URL (Auto-Sync Realtime)</label>
             <div class="flex flex-col sm:flex-row gap-2">
               <input type="url" id="sheetsUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
               <div class="grid grid-cols-2 sm:flex gap-2 shrink-0">
@@ -267,6 +267,10 @@
                 <button type="button" id="pullSheetsBtn" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold">Tarik Data</button>
               </div>
             </div>
+            <label class="mt-2 inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="autoSyncToggle" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <span>Auto-sync otomatis tiap 20 detik &amp; saat halaman dibuka</span>
+            </label>
           </div>
         </div>
 
@@ -375,6 +379,7 @@
       SESSION: 'dk_session_v1',
       THEME: 'dk_theme_v1',
       SHEETS_URL: 'dk_sheets_url_v1',
+      AUTO_SYNC: 'dk_auto_sync_v1',
     };
 
     const CATEGORIES = ['Bahan Makanan', 'Listrik & Air', 'Transportasi', 'Kesehatan', 'Anak & Sekolah', 'Rumah Tangga', 'Lainnya'];
@@ -391,7 +396,10 @@
     let emergencyOpening = 0;
     let savingsOpening = 0;
     let adminCode = '7009';
-    let sheetsUrl = '';
+    let sheetsUrl = 'https://script.google.com/macros/s/AKfycbwbHQXdonHskvWz_N0PtajsXcJKOQVs5bT2N4wvcfxTwM2RNq9ZjOCq2XL0KL1CiBI/exec';
+    let autoSyncEnabled = true;
+    let syncTimer = null;
+    let isPulling = false;
     let transactions = [];
     let budgets = { ...DEFAULT_BUDGETS };
     let sessionState = { operator: 'Istri' };
@@ -458,12 +466,18 @@
       saveStorage(STORAGE_KEYS.ADMIN_CODE, adminCode);
       saveStorage(STORAGE_KEYS.SESSION, sessionState);
       saveStorage(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+      saveStorage(STORAGE_KEYS.AUTO_SYNC, autoSyncEnabled);
     }
 
-    function updateSyncBadge() {
+    function updateSyncBadge(statusText) {
       const b = document.getElementById('syncBadge');
+      if (statusText) {
+        b.textContent = statusText;
+        b.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300';
+        return;
+      }
       if (sheetsUrl) {
-        b.textContent = 'Sheets Terhubung';
+        b.textContent = autoSyncEnabled ? 'Auto-Sync Aktif' : 'Sheets Terhubung';
         b.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
       } else {
         b.textContent = 'Mode Lokal';
@@ -536,7 +550,6 @@
       const savingsAdded = sumByType('saving_goal');
       const savingsWithdrawn = sumByType('withdraw_goal');
 
-      // Kas berkurang saat pengeluaran/setoran tabungan-darurat, dan bertambah saat penarikan dana darurat/tabungan
       const saldoKas = openingBalance - totalExp - emergencyAdded - savingsAdded + emergencyWithdrawn + savingsWithdrawn;
       const saldoDarurat = emergencyOpening + emergencyAdded - emergencyWithdrawn;
       const saldoTabungan = savingsOpening + savingsAdded - savingsWithdrawn;
@@ -592,7 +605,7 @@
           <td class="py-2 pr-2">${escapeHtml(t.note || '-')}</td>
           <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(t.operator || '-')}</td>
           <td class="py-2 pr-2 text-right font-semibold tabular-nums ${meta.color}">${meta.prefix}${formatIDR(t.amount)}</td>
-          <td class="py-2 text-right"><button type="button" data-del-id="${t.id}" class="del-tx-btn px-2 py-1 rounded bg-rose-50 dark:bg-rose-950 text-rose-600">Hapus</button></td>
+          <td class="py-2 text-right"><button type="button" data-del-id="${t.id}" data-row-num="${t.rowNumber || ''}" class="del-tx-btn px-2 py-1 rounded bg-rose-50 dark:bg-rose-950 text-rose-600">Hapus</button></td>
         </tr>
       `;
       }).join('') : `<tr><td colspan="6" class="py-6 text-center text-slate-400">Tidak ada transaksi.</td></tr>`;
@@ -627,25 +640,35 @@
       });
     }
 
-    async function pushToSheets(tx) {
-      if (!sheetsUrl) return;
+    async function pushToSheets(payload) {
+      if (!sheetsUrl) return false;
+      updateSyncBadge('Mengirim...');
       try {
         await fetch(sheetsUrl, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'append', ...tx }),
+          body: JSON.stringify(payload),
         });
-      } catch {}
+        updateSyncBadge();
+        return true;
+      } catch {
+        updateSyncBadge();
+        return false;
+      }
     }
 
-    async function pullFromSheets() {
+    async function pullFromSheets({ silent = false } = {}) {
       if (!sheetsUrl) {
-        showToast('Masukkan Web App URL terlebih dahulu.', 'error');
+        if (!silent) showToast('Masukkan Web App URL terlebih dahulu.', 'error');
         return;
       }
+      if (isPulling) return;
+      isPulling = true;
+      updateSyncBadge('Sync...');
       try {
-        const res = await fetch(sheetsUrl);
+        const sep = sheetsUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${sheetsUrl}${sep}_t=${Date.now()}`);
         const json = await res.json();
         if (!json.ok || !Array.isArray(json.data)) throw new Error('Respon tidak valid');
         transactions = json.data.map((row, idx) => ({
@@ -660,10 +683,26 @@
         }));
         saveAllLocal();
         renderAll();
-        showToast(`Berhasil menarik ${transactions.length} transaksi dari Sheets.`, 'success');
+        if (!silent) showToast(`Berhasil menarik ${transactions.length} transaksi dari Sheets.`, 'success');
       } catch {
-        showToast('Gagal menarik data. Cek akses Web App (Anyone).', 'error');
+        if (!silent) showToast('Gagal menarik data. Cek akses Web App (Anyone).', 'error');
+      } finally {
+        isPulling = false;
+        updateSyncBadge();
       }
+    }
+
+    function setupAutoSyncLoop() {
+      if (syncTimer) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+      if (!sheetsUrl || !autoSyncEnabled) return;
+      syncTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          pullFromSheets({ silent: true });
+        }
+      }, 20000);
     }
 
     function init() {
@@ -674,7 +713,9 @@
       emergencyOpening = Number(loadStorage(STORAGE_KEYS.EMERGENCY_OPENING, 0));
       savingsOpening = Number(loadStorage(STORAGE_KEYS.SAVINGS_OPENING, 0));
       adminCode = String(loadStorage(STORAGE_KEYS.ADMIN_CODE, '7009'));
-      sheetsUrl = String(loadStorage(STORAGE_KEYS.SHEETS_URL, ''));
+      const savedSheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL);
+      sheetsUrl = savedSheetsUrl !== null ? String(loadStorage(STORAGE_KEYS.SHEETS_URL, '')) : 'https://script.google.com/macros/s/AKfycbwbHQXdonHskvWz_N0PtajsXcJKOQVs5bT2N4wvcfxTwM2RNq9ZjOCq2XL0KL1CiBI/exec';
+      autoSyncEnabled = Boolean(loadStorage(STORAGE_KEYS.AUTO_SYNC, true));
       transactions = loadStorage(STORAGE_KEYS.TX, []);
       budgets = { ...DEFAULT_BUDGETS, ...loadStorage(STORAGE_KEYS.BUDGETS, {}) };
       sessionState = { ...sessionState, ...loadStorage(STORAGE_KEYS.SESSION, {}) };
@@ -689,6 +730,7 @@
       document.getElementById('savingsOpeningInput').value = new Intl.NumberFormat('id-ID').format(savingsOpening);
       document.getElementById('adminCodeSetting').value = adminCode;
       document.getElementById('sheetsUrlInput').value = sheetsUrl;
+      document.getElementById('autoSyncToggle').checked = autoSyncEnabled;
 
       document.getElementById('themeToggleBtn').onclick = () => {
         const dark = document.documentElement.classList.toggle('dark');
@@ -793,8 +835,11 @@
         amtInput.value = '';
         document.getElementById('quickNote').value = '';
         renderAll();
-        showToast('Catatan tersimpan.', 'success');
-        await pushToSheets(tx);
+        showToast('Catatan tersimpan & dikirim ke Sheets.', 'success');
+        const ok = await pushToSheets({ action: 'append', ...tx });
+        if (ok && autoSyncEnabled) {
+          setTimeout(() => pullFromSheets({ silent: true }), 1200);
+        }
       };
 
       document.addEventListener('click', async (e) => {
@@ -803,9 +848,13 @@
         const ok = await askConfirm('Hapus Transaksi', 'Hapus catatan ini?');
         if (!ok) return;
         const id = del.getAttribute('data-del-id');
+        const rowNumber = Number(del.getAttribute('data-row-num') || 0);
         transactions = transactions.filter((t) => t.id !== id);
         saveAllLocal();
         renderAll();
+        if (rowNumber >= 2) {
+          await pushToSheets({ action: 'delete', rowNumber });
+        }
       });
 
       document.getElementById('saveOpeningBtn').onclick = () => {
@@ -829,10 +878,20 @@
         sheetsUrl = document.getElementById('sheetsUrlInput').value.trim();
         saveAllLocal();
         updateSyncBadge();
-        showToast('URL Google Sheets disimpan.', 'success');
+        setupAutoSyncLoop();
+        showToast('URL Google Sheets disimpan. Auto-sync aktif.', 'success');
+        if (sheetsUrl) pullFromSheets({ silent: true });
       };
 
-      document.getElementById('pullSheetsBtn').onclick = pullFromSheets;
+      document.getElementById('autoSyncToggle').onchange = (e) => {
+        autoSyncEnabled = Boolean(e.target.checked);
+        saveAllLocal();
+        updateSyncBadge();
+        setupAutoSyncLoop();
+        showToast(autoSyncEnabled ? 'Auto-sync diaktifkan.' : 'Auto-sync dimatikan.', 'info');
+      };
+
+      document.getElementById('pullSheetsBtn').onclick = () => pullFromSheets({ silent: false });
       document.getElementById('adminSearchInput').oninput = () => renderAdminTable(getMtdTransactions());
 
       document.getElementById('exportJsonBtn').onclick = () => {
@@ -866,9 +925,19 @@
         renderAll();
       };
 
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && sheetsUrl && autoSyncEnabled) {
+          pullFromSheets({ silent: true });
+        }
+      });
+
       updateSyncBadge();
       applyRoleUI();
       renderAll();
+      setupAutoSyncLoop();
+      if (sheetsUrl && autoSyncEnabled) {
+        pullFromSheets({ silent: true });
+      }
     }
 
     init();
