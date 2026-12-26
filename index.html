@@ -102,11 +102,21 @@
   <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-5">
     <!-- ==================== DASHBOARD INPUT ==================== -->
     <section id="inputDashboard" class="space-y-4">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
           <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Tersedia</div>
           <div id="inputSaldoText" class="mt-1 text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">Rp 0</div>
           <div class="mt-1 text-[11px] text-slate-400">Saldo awal dikurangi pengeluaran</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Dana Darurat</div>
+          <div id="inputEmergencyText" class="mt-1 text-2xl font-extrabold tabular-nums text-amber-600 dark:text-amber-400">Rp 0</div>
+          <div class="mt-1 text-[11px] text-slate-400">Awal + setoran - penarikan</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Tabungan</div>
+          <div id="inputSavingsText" class="mt-1 text-2xl font-extrabold tabular-nums text-sky-600 dark:text-sky-400">Rp 0</div>
+          <div class="mt-1 text-[11px] text-slate-400">Awal + setoran - penarikan</div>
         </div>
         <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
           <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pengeluaran Hari Ini</div>
@@ -559,6 +569,8 @@
       const mtdExp = mtdTx.filter((t) => isExpenseType(t.type)).reduce((s, t) => s + Number(t.amount || 0), 0);
 
       document.getElementById('inputSaldoText').textContent = formatIDR(saldoKas);
+      document.getElementById('inputEmergencyText').textContent = formatIDR(saldoDarurat);
+      document.getElementById('inputSavingsText').textContent = formatIDR(saldoTabungan);
       document.getElementById('inputTodayExpenseText').textContent = formatIDR(todayExp);
       document.getElementById('inputTodayDateLabel').textContent = `Tanggal ${selectedDate}`;
       document.getElementById('inputMtdExpenseText').textContent = formatIDR(mtdExp);
